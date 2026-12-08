@@ -173,9 +173,6 @@ h1, h2 { letter-spacing: 0; }
 .story .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 6px 4px 14px; border: 1px solid var(--accent); border-radius: 999px; font-size: 16px; }
 .story .chip button { font: 700 18px var(--body); width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
 .story .pick { display: grid; gap: 10px; }
-.story .pick .addrrow { display: flex; gap: 8px; }
-.story .pick .addrrow input { flex: 1; min-width: 0; }
-.story .pick .addrrow button { font: 700 16px var(--display); padding: 0 18px; min-height: 44px; border-radius: 8px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
 .story .send, #story-toggle { font: 700 18px var(--display); padding: 14px 24px; border-radius: 10px; border: 0; background: var(--accent); color: var(--surface); cursor: pointer; justify-self: start; }
 #story-toggle[aria-expanded="true"] { background: transparent; color: var(--accent); border: 2px solid var(--accent); }
 .story .send[disabled] { opacity: .6; cursor: wait; }
@@ -331,13 +328,11 @@ body.printview .op { box-shadow: 0 2px 10px rgba(0,0,0,.18); }
       <p class="privacy">Only your story is required. We don't ask for your name or contact info, and we don't save your address.</p>
       <div><label class="q" for="s-story">What do you want your legislators to know? <span class="req">*</span><span class="help">About your trips, your work, your family, anything SEPTA's plans or the cuts would change. Please leave out names, addresses and health details.</span></label>
         <textarea id="s-story" name="entry.1387154249" required></textarea></div>
-      <fieldset><legend>Your districts<span class="help">Optional. This tells us which legislators should hear your story. Not sure? Leave it blank.</span></legend>
+      <fieldset><legend>Your districts<span class="help">Optional. This tells us which legislators should hear your story. It fills in from the address you searched or the district you picked. Remove any that aren't yours, or leave it blank.</span></legend>
         <div class="chips" id="s-chips" aria-live="polite"></div>
         <div class="pick">
-          <div class="addrrow"><input id="s-addr-q" type="text" placeholder="Address or intersection, with ZIP" aria-label="Find your districts by address" autocomplete="off"><button type="button" id="s-addr-go">Find</button></div>
           <select id="s-add" aria-label="Or add a district"></select>
         </div>
-        <span class="help" id="s-addr-out" role="status" aria-live="polite">Addresses are looked up through the U.S. Census Bureau (or OpenStreetMap) and are not saved.</span>
       </fieldset>
       <fieldset><legend>Can we share your story with your legislators? <span class="req">*</span><span class="help">Either way, we never share your name, because we don't collect it.</span></legend><div class="opts" id="s-share"></div></fieldset>
       <button class="send" type="submit">Send my story</button>
@@ -418,6 +413,8 @@ const COUNCIL = {"features":[{"p":"7","g":{"type":"Polygon","coordinates":[[[-75
 
 const HASH0 = location.hash;
 const chips = new Set();  // story form districts, "house:182"
+let picked = false;        // true once the rider chooses a district (list, map, or a district link), not the default one
+let chipsTouched = false;  // true once the rider adds or removes a district by hand
 let youMark = null, nearbyAll = [], lastAddr = null, youXY = null;
 const FORM = "https://docs.google.com/forms/d/e/1FAIpQLSerqH35rJqgjHLAE4S2GM-1yI9DKPfRsLbwbBsP1TM_6VIPtw";
 const OPTS = {
@@ -523,15 +520,16 @@ function render() {
   document.querySelectorAll(".council").forEach(c => c.classList.toggle("on", kind === "council" && c.dataset.d === d));
   renderStory();
 }
-sel.addEventListener("change", render);
+sel.addEventListener("change", () => { picked = true; render(); });
 document.querySelectorAll("[data-k]").forEach(b => b.addEventListener("click", () => {
   kind = b.dataset.k;
   document.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x === b));
-  if (lastAddr) focusAddress(lastAddr, false); else fillSelect();
+  if (lastAddr) focusAddress(lastAddr, false); else { picked = false; fillSelect(); }
 }));
 function pickFromMap(g) {
   const p = g.dataset.a != null ? S[+g.dataset.a] : P[+g.dataset.i];
   if (!p[kind]) { kind = "house"; document.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x.dataset.k === "house")); }
+  picked = true;
   fillSelect(p[kind]);
 }
 svg.addEventListener("click", e => { const g = e.target.closest("g[data-i],g[data-a]"); if (g) pickFromMap(g); });
@@ -860,11 +858,8 @@ function applyAddress(r) {
   document.getElementById("addr-q").value = r.label;
   focusAddress(r, true);
   nearbyAll = nearby(r.lat, r.lon);
-  document.getElementById("s-addr-q").value = "";
-  chips.clear(); ["house", "senate", "council"].forEach(k => { if (r[k]) chips.add(`${k}:${r[k]}`); });
-  const out = document.getElementById("s-addr-out");
-  out.textContent = chips.size ? "Found your districts. Remove any that don't look right. Your address isn't saved." : "That address isn't in a district on this map. You can still send your story.";
-  renderStory();
+  chipsTouched = false;
+  renderStory(); renderChips();
 }
 async function runLookup(q, btn) {
   if (!q.trim()) return;
@@ -879,10 +874,18 @@ function openStory(open = true) {
 }
 document.getElementById("story-toggle").addEventListener("click", e => openStory(e.target.getAttribute("aria-expanded") !== "true"));
 document.addEventListener("click", e => { if (e.target.closest('a[href="#story"]')) openStory(true); });
-// story form districts: optional, filled from an address or picked by hand; only the district names are sent
+// story form districts: optional, filled from the address searched at the top or the district being viewed,
+// and editable by hand; only the district names are sent
+function syncChips() {
+  if (chipsTouched) return;
+  chips.clear();
+  if (lastAddr) ["house", "senate", "council"].forEach(k => { if (lastAddr[k]) chips.add(`${k}:${lastAddr[k]}`); });
+  else if (picked && sel.value) chips.add(`${kind}:${sel.value}`);
+}
 function chipLabel(key) { const [k, d] = key.split(":"); return `${LABEL[k]} ${d}`; }
 function chipText() { return [...chips].map(chipLabel).join("; "); }
 function renderChips() {
+  syncChips();
   const viewing = sel.value ? `${kind}:${sel.value}` : "";
   document.getElementById("s-chips").innerHTML = [...chips].map(key =>
     `<span class="chip">${esc(chipLabel(key))}<button type="button" data-chip="${esc(key)}" aria-label="Remove ${esc(chipLabel(key))}">×</button></span>`).join("");
@@ -896,10 +899,8 @@ function renderChips() {
   const t = chipText();
   document.getElementById("story-fallback").href = `${FORM}/viewform?usp=pp_url` + (t ? `&entry.485557543=${encodeURIComponent(t)}` : "");
 }
-document.getElementById("s-chips").addEventListener("click", e => { const b = e.target.closest("[data-chip]"); if (b) { chips.delete(b.dataset.chip); renderChips(); } });
-document.getElementById("s-add").addEventListener("change", e => { if (e.target.value) { chips.add(e.target.value); renderChips(); } });
-document.getElementById("s-addr-go").addEventListener("click", e => runLookup(document.getElementById("s-addr-q").value, e.target));
-document.getElementById("s-addr-q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); runLookup(e.target.value, document.getElementById("s-addr-go")); } });
+document.getElementById("s-chips").addEventListener("click", e => { const b = e.target.closest("[data-chip]"); if (b) { chipsTouched = true; chips.delete(b.dataset.chip); renderChips(); } });
+document.getElementById("s-add").addEventListener("change", e => { if (e.target.value) { chipsTouched = true; chips.add(e.target.value); renderChips(); } });
 renderChips();
 function setMode(m) {
   mode = m;
@@ -1087,6 +1088,7 @@ document.getElementById("b-preview").addEventListener("click", () => previewPage
   }
   if (LABEL[m[1]]) { kind = m[1]; document.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x.dataset.k === kind)); }
   if (m[0] === "acc") setMode("acc");
+  if (m[2]) picked = true;
   fillSelect(m[2]);
 })();
 </script>
