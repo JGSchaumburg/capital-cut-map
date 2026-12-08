@@ -955,7 +955,7 @@ function seatHolder(k, d) {
   return `${t} ${m.n} (${m.p})`;
 }
 const listNames = (a, n) => a.length <= n + 1 ? a.join(", ") : `${a.slice(0, n).join(", ")} and ${a.length - n} more`;
-const CAPS = [{ rr: 8, m: 6, bus: 14, pl: 3, cut: 5 }, { rr: 6, m: 4, bus: 10, pl: 2, cut: 4 }, { rr: 4, m: 3, bus: 8, pl: 1, cut: 3 }, { rr: 3, m: 2, bus: 6, pl: 0, cut: 3 }, { rr: 2, m: 2, bus: 4, pl: 0, cut: 2 }];
+const CAPS = [{ rr: 8, m: 6, bus: 14, pl: 3, cut: 5 }, { rr: 6, m: 4, bus: 10, pl: 2, cut: 4 }, { rr: 4, m: 3, bus: 8, pl: 1, cut: 3 }, { rr: 3, m: 2, bus: 6, pl: 0, cut: 3 }, { rr: 2, m: 2, bus: 4, pl: 0, cut: 2 }, { brief: 1, rr: 0, m: 0, bus: 4, pl: 0, cut: 2 }, { brief: 2, rr: 0, m: 0, bus: 0, pl: 0, cut: 1 }];
 function onePager(k, d, lv = 0) {
   const L = CAPS[lv];
   const st = S.filter(x => x[k] === d), rr = st.filter(x => x.mode === "RR"), me = st.filter(x => x.mode !== "RR");
@@ -973,16 +973,20 @@ function onePager(k, d, lv = 0) {
   if (rb.length) tiles.push([rb.length, `station${rb.length === 1 ? "" : "s"} the plan would make accessible`]);
   if (cov) tiles.push([pct(cov[2]), `of residents live near frequent transit${pct(cov[3]) !== pct(cov[2]) ? ` (${pct(cov[3])} with the plan)` : ""}`]);
   const acc = [];
-  [15, 30, 60, 0].forEach(t => {
+  // the busiest districts get station counts in place of station names, so the page still fits one sheet
+  const nSt = n => `${n} station${n === 1 ? "" : "s"}`;
+  if (L.brief && rr.length) acc.push(`<b>Regional Rail:</b> ${nSt(rr.length)}${f15.length ? `, ${f15.length} with trains every 15 min all day` : ""}`);
+  else [15, 30, 60, 0].forEach(t => {
     const n = rr.filter(x => x.tier === t).map(x => x.name);
     if (n.length) acc.push(`<b>Regional Rail, ${t ? `every ${t} min${t === 15 ? " all day" : " or better"}` : "frequency not given"}:</b> ${esc(listNames(n, L.rr))}`);
   });
   ["L", "B", "M"].forEach(m => {
     const n = me.filter(x => x.mode === m).map(x => x.name);
-    if (n.length) acc.push(`<b>${esc(MODEN[m])}, ${esc(MPROM[m])}:</b> ${esc(listNames(n, L.m))}`);
+    if (n.length) acc.push(`<b>${esc(MODEN[m])}, ${esc(MPROM[m])}:</b> ${L.brief ? nSt(n.length) : esc(listNames(n, L.m))}`);
   });
   if (tro.length) acc.push(`<b>Trolley route${tro.length > 1 ? "s" : ""} ${esc(tro.map(t => t.route).join(", "))}:</b> new accessible trolleys and stops`);
-  if (bus.length) acc.push(`<b>Frequent bus routes today:</b> ${esc(listNames(bus.map(b => b.r), L.bus))}, every 15 minutes or better on weekdays`);
+  if (bus.length) acc.push(L.brief === 2 ? `<b>Frequent bus routes today:</b> ${bus.length}, every 15 minutes or better on weekdays`
+    : `<b>Frequent bus routes today:</b> ${esc(listNames(bus.map(b => b.r), L.bus))}, every 15 minutes or better on weekdays`);
   pl.slice(0, L.pl).forEach(x => acc.push(`<b>${esc(x.n)}</b>${x.c ? ` <span class="amt">${fmtM(x.c)}</span>` : ""}`));
   if (pl.length > L.pl) acc.push(`${pl.length - L.pl} ${L.pl ? "more " : ""}project${pl.length - L.pl > 1 ? "s" : ""} named in the plan (see the map)`);
   const inPhl = k === "council" || cut.some(p => p.county === "Philadelphia") || where.includes("Philadelphia");
@@ -1007,7 +1011,7 @@ function onePager(k, d, lv = 0) {
     </section>
     <footer>
       <div>Every station and project: <a href="${link}">${esc(link.replace("https://", ""))}</a></div>
-      <div>Sources: SEPTA Accelerate (Sept. 2026), Regional Rail Master Plan (long-term train frequencies), FY2027 Unfunded List and capital budget, SEPTA schedule data, 2020 Census.</div>
+      <div>${L.brief ? "Sources: SEPTA Accelerate plan, FY2027 Unfunded List and capital budget, SEPTA schedules, 2020 Census." : "Sources: SEPTA Accelerate (Sept. 2026), Regional Rail Master Plan (long-term train frequencies), FY2027 Unfunded List and capital budget, SEPTA schedule data, 2020 Census."}</div>
     </footer>
   </article>`;
 }
