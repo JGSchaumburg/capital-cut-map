@@ -673,7 +673,8 @@ function renderAcc() {
     <div style="color:var(--muted)">${f15.length} proposed for 15-minute all-day Regional Rail · ${rebuilt.length} not accessible today that the plan would fix${tro.length ? ` · ${tro.length} trolley route${tro.length > 1 ? "s" : ""}` : ""}</div></div>
     ${rr.length ? `<div class="sub">Regional Rail</div><ul>${rr.map(x => li(x.name, lineLabel(x), `<span class="tag t${x.tier}">${TIER[x.tier]}</span>${x.acc === false ? '<span class="tag rb">plan would make accessible</span>' : ""}${x.near ? '<span class="tag">near district line</span>' : ""}${capTags(x)}`)).join("")}</ul>` : ""}
     ${me.length ? `<div class="sub">Metro</div><ul>${me.map(x => li(x.name, MODEN[x.mode], `<span class="tag t15">${MPROM[x.mode]}</span>${x.acc === false ? '<span class="tag rb">plan would make accessible</span>' : '<span class="tag t0">accessible today</span>'}${capTags(x)}`)).join("")}</ul>` : ""}
-    ${planHere(d).length ? `<div class="sub">Other projects named in the plan</div><ul>${planHere(d).map(x => li(x.n, x.p + (x.b === "schematic_line" ? " (extent not given; approximate)" : "") + (x.c ? ` · cost per ${x.cs}` : ""), `<span class="tag t0">${esc(x.s)}</span>`, x.c ? fmtM(x.c) : "")).join("")}</ul>` : ""}
+    ${planHere(d).length ? `<div class="sub">Other projects named in the plan</div><ul>${planHere(d).map((x, i, a) => { const again = x.c && a.slice(0, i).some(y => y.c === x.c && y.cs === x.cs);  // two projects can share one cost line in the source; show the dollars once
+      return li(x.n, x.p + (x.b === "schematic_line" ? " (extent not given; approximate)" : "") + (x.c ? (again ? ` · part of the same ${fmtM(x.c)}` : ` · cost per ${x.cs}`) : ""), `<span class="tag t0">${esc(x.s)}</span>`, x.c && !again ? fmtM(x.c) : ""); }).join("")}</ul>` : ""}
     ${busHere(d).length ? `<div class="sub">Frequent buses today</div><ul>${busHere(d).map(b => li(`Route ${b.r}`, b.n, "", `every ${Math.round(+b.h)} min`)).join("")}</ul>` : ""}
     ${tro.length ? `<div class="sub">Trolleys</div><ul>${tro.map(o => li(`${o.t.route}: ${o.t.name}`, o.t.promise, "", `${o.n} stop${o.n > 1 ? "s" : ""} here`)).join("")}</ul>` : ""}
     <p class="shared">Related programs in SEPTA's FY2027 capital budget: ${progs.map(p => `${esc(p.name)} ${fmt(p.value)}`).join("; ")}. These are whole-line and fleet totals, not divided by district.</p>`;
@@ -987,7 +988,10 @@ function onePager(k, d, lv = 0) {
   if (tro.length) acc.push(`<b>Trolley route${tro.length > 1 ? "s" : ""} ${esc(tro.map(t => t.route).join(", "))}:</b> new accessible trolleys and stops`);
   if (bus.length) acc.push(L.brief === 2 ? `<b>Frequent bus routes today:</b> ${bus.length}, every 15 minutes or better on weekdays`
     : `<b>Frequent bus routes today:</b> ${esc(listNames(bus.map(b => b.r), L.bus))}, every 15 minutes or better on weekdays`);
-  pl.slice(0, L.pl).forEach(x => acc.push(`<b>${esc(x.n)}</b>${x.c ? ` <span class="amt">${fmtM(x.c)}</span>` : ""}`));
+  pl.slice(0, L.pl).forEach((x, i) => {
+    const again = x.c && pl.slice(0, i).some(y => y.c === x.c && y.cs === x.cs);
+    acc.push(`<b>${esc(x.n)}</b>${x.c ? (again ? ` (part of the same ${fmtM(x.c)})` : ` <span class="amt">${fmtM(x.c)}</span>`) : ""}`);
+  });
   if (pl.length > L.pl) acc.push(`${pl.length - L.pl} ${L.pl ? "more " : ""}project${pl.length - L.pl > 1 ? "s" : ""} named in the plan (see the map)`);
   const inPhl = k === "council" || cut.some(p => p.county === "Philadelphia") || where.includes("Philadelphia");
   const cutBlock = cut.length
