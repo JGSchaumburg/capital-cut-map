@@ -215,6 +215,8 @@ dialog#bulk::backdrop { background: rgba(0,0,0,.45); }
 .op .tiles div { font-size: 14pt; line-height: 1.2; }
 .op.tight { padding-top: 0.35in; padding-bottom: 0.35in; gap: 5px; }
 .op.tight .tiles { margin: 4px 0 6px; }
+.op ul.cols { columns: 2; column-gap: 24px; display: block; }
+.op ul.cols li { break-inside: avoid; margin-bottom: 4px; }
 .op.measure { position: absolute; left: -10000px; top: 0; min-height: 0; visibility: hidden; }
 .op .tiles b { display: block; font: 700 30pt/1 "Oswald", "Arial Narrow", Arial, sans-serif; color: #1f6f64; }
 .op .tiles.cut b { color: #b23f2b; }
@@ -232,6 +234,8 @@ body.printview .op { box-shadow: 0 2px 10px rgba(0,0,0,.18); }
 .pvbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 16px; }
 .pvbar button, .pvbar a { font: 700 16px var(--display); padding: 10px 16px; border-radius: 10px; border: 2px solid var(--accent); background: var(--accent); color: var(--surface); cursor: pointer; text-decoration: none; }
 .pvbar a { background: transparent; color: var(--accent); }
+.pvbar label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.pvbar input { width: 18px; height: 18px; }
 @media screen and (max-width: 900px) { body.printview .op { width: calc(100vw - 32px); min-height: 0; padding: 20px; } body.printview .op .stripe { margin: -20px -20px 0; } }
 @media print {
   @page { size: letter; margin: 0; }
@@ -1028,6 +1032,43 @@ function onePager(k, d, lv = 0) {
     </footer>
   </article>`;
 }
+// Optional second sheet ("#onepager/<kind>/<ids>/detail"): every station and route by name, and the regional programs.
+let DETAIL = false;
+// Long districts: fewer regional programs listed by name first, then tighter spacing; station names are capped last.
+const DCAPS = [{ n: 5 }, { n: 3 }, { n: 1 }, { n: 0 }, { n: 0, tight: 1 }, { n: 0, tight: 1, cap: 14 }, { n: 0, tight: 1, cap: 9 }];
+function detailPage(k, d, lv = 0) {
+  const D = DCAPS[lv];
+  const st = S.filter(x => x[k] === d), rr = st.filter(x => x.mode === "RR"), me = st.filter(x => x.mode !== "RR");
+  const bus = BUSL.filter(b => b[k].includes(d)), tro = A.trolleys.filter(t => (t[k] || {})[d]);
+  const cov = typeof COV === "undefined" ? null : (COV[k] || {})[d];
+  const pct = x => Math.round(x * 100) + "%";
+  const names = a => { const n = a.map(x => x.name).sort(); return esc(D.cap ? listNames(n, D.cap) : n.join(", ")); };
+  const logo = (document.querySelector(".brand .logo-l") || {}).src || "";
+  const rows = [];
+  const noAcc = st.filter(x => x.acc === false);
+  if (noAcc.length) rows.push(`<b>Not accessible today, rebuilt in the plan (${noAcc.length}):</b> ${names(noAcc)}`);
+  [15, 30, 60, 0].forEach(t => { const n = rr.filter(x => x.tier === t); if (n.length) rows.push(`<b>Regional Rail, ${t ? `trains every ${t} min${t === 15 ? " all day" : " or better"}` : "frequency not given"} (${n.length}):</b> ${names(n)}`); });
+  ["L", "B", "M"].forEach(m => { const n = me.filter(x => x.mode === m); if (n.length) rows.push(`<b>${esc(MODEN[m])}, ${esc(MPROM[m])} (${n.length}):</b> ${names(n)}`); });
+  if (tro.length) rows.push(`<b>Trolley route${tro.length > 1 ? "s" : ""} ${esc(tro.map(t => t.route).join(", "))}:</b> new accessible trolleys and stops`);
+  const top = [...shared].sort((a, b) => b.value - a.value), N = D.n;
+  const inPhl = k === "council" || countiesOf(k, d).includes("Philadelphia");
+  return `<article class="op${D.tight ? " tight" : ""}">
+    <div class="stripe"></div>
+    <header>${logo ? `<img src="${logo}" alt="Transit Forward Philadelphia">` : "<b>Transit Forward Philadelphia</b>"}<div class="date">${esc(PRINTED)}</div></header>
+    <div><h1>${esc(`${LABEL[k]} ${d}`)}: stations and routes</h1></div>
+    <section><h2>Stations in the district</h2>
+      ${rows.length ? `<ul>${rows.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="note">No rail station in this district.</p>`}
+    </section>
+    ${bus.length ? `<section><h2>Frequent bus routes today</h2>
+      <p class="note">Every 15 minutes or better on weekdays.${cov ? ` ${pct(cov[2])} of residents live near frequent transit today${pct(cov[3]) !== pct(cov[2]) ? `, ${pct(cov[3])} with the plan` : ""}.` : ""}</p>
+      <ul><li><b>Routes (${bus.length}):</b> ${esc(bus.map(b => b.r).join(", "))}</li></ul></section>` : ""}
+    <section><h2 class="cut">Regional programs on hold</h2>
+      <p class="note">${fmt(sum(shared))} in ${shared.length} programs that serve riders across the region${!N && inPhl ? `, plus the ${fmt(726.31)} Broad Street Line railcar replacement` : ""}.</p>
+      ${N ? `<ul>${top.slice(0, N).map(p => `<li>${esc(p.name)} <span class="amt">${fmtM(p.value)}</span></li>`).join("")}<li>${top.length - N} smaller programs <span class="amt">${fmtM(sum(top.slice(N)))}</span></li>${inPhl ? `<li>Broad Street Line railcar replacement <span class="amt">${fmtM(726.31)}</span></li>` : ""}</ul>` : ""}
+    </section>
+    <footer><div>Every station and project: <a href="${SITE}#acc/${k}/${d}">${esc((SITE + `#acc/${k}/${d}`).replace("https://", ""))}</a></div></footer>
+  </article>`;
+}
 // Each page is laid out off screen at letter width; long lists get shorter until it fits one sheet.
 const PAGE_PX = 11 * 96 - 56;  // margin: print layout runs a little taller than the off-screen measure
 function fitPage(k, d) {
@@ -1039,8 +1080,14 @@ function fitPage(k, d) {
     box.innerHTML = html; const el = box.firstElementChild; el.classList.add("measure");
     if (el.offsetHeight <= PAGE_PX) break;
   }
+  let back = "";
+  if (DETAIL) for (let lv = 0; lv < DCAPS.length; lv++) {
+    back = detailPage(k, d, lv);
+    box.innerHTML = back; const el = box.firstElementChild; el.classList.add("measure");
+    if (el.offsetHeight <= PAGE_PX) break;
+  }
   box.remove();
-  return html;
+  return html + back;
 }
 async function renderPages(k, list) {
   try { await document.fonts.ready; } catch (e) {}
@@ -1064,8 +1111,14 @@ async function showPreview(k, list) {
   document.body.classList.add("printview");
   document.title = list.length === 1 ? `${LABEL[k]} ${list[0]} one-pager` : `${list.length} district one-pagers`;
   document.getElementById("print").insertAdjacentHTML("afterbegin",
-    `<div class="pvbar"><span>${list.length} page${list.length > 1 ? "s" : ""}</span><button type="button" id="pv-print">Print or save as PDF</button><a href="${location.pathname}#acc/${k}/${list[0]}">Back to the map</a></div>`);
+    `<div class="pvbar"><span>${list.length * (DETAIL ? 2 : 1)} page${list.length * (DETAIL ? 2 : 1) > 1 ? "s" : ""}</span><label><input type="checkbox" id="pv-detail"${DETAIL ? " checked" : ""}> Add a second page with every station and route</label><button type="button" id="pv-print">Print or save as PDF</button><a href="${location.pathname}#acc/${k}/${list[0]}">Back to the map</a></div>`);
   document.getElementById("pv-print").addEventListener("click", () => window.print());
+  document.getElementById("pv-detail").addEventListener("change", e => {
+    DETAIL = e.target.checked;
+    const all = districtsAll(k);
+    history.replaceState(null, "", `#onepager/${k}/${list.length === all.length ? "all" : list.join(",")}${DETAIL ? "/detail" : ""}`);
+    showPreview(k, list);
+  });
 }
 document.getElementById("op-one").addEventListener("click", () => printPages(kind, [sel.value]));
 // several districts: pick a chamber, then tick districts (or a whole county at once)
@@ -1100,6 +1153,7 @@ document.getElementById("b-preview").addEventListener("click", () => previewPage
   const m = HASH0.slice(1).split("/"); if (!m[0]) return;
   if (m[0] === "onepager" && LABEL[m[1]]) {
     const all = districtsAll(m[1]);
+    DETAIL = m[3] === "detail";
     const list = !m[2] || m[2] === "all" ? all : m[2].split(",").filter(d => all.includes(d));
     if (list.length) { showPreview(m[1], list); return; }
   }
