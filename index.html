@@ -1022,7 +1022,7 @@ function onePager(k, d, lv = 0) {
       ${acc.length ? `<ul>${acc.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="note">No station or route in this district is named in the plan.</p>`}
     </section>
     <footer>
-      <div><b>The ask: new state transit funding so these projects move forward.</b>${L.tight === 2 ? "" : L.tight ? " transitforwardphilly.org" : " Transit Forward Philadelphia, transitforwardphilly.org"}</div>
+      ${L.tight === 2 ? "" : `<div>${L.tight ? "transitforwardphilly.org" : "Transit Forward Philadelphia, transitforwardphilly.org"}</div>`}
       <div>${L.tight ? "Every station, project and source" : "Every station and project"}: <a href="${link}">${esc(link.replace("https://", ""))}</a></div>
       ${L.tight ? "" : `<div>${L.brief ? "Sources: SEPTA Accelerate plan, FY2027 Unfunded List and capital budget, SEPTA schedules, 2020 Census." : "Sources: SEPTA Accelerate (Sept. 2026), Regional Rail Master Plan (long-term train frequencies), FY2027 Unfunded List and capital budget, SEPTA schedule data, 2020 Census."}</div>`}
     </footer>
